@@ -1,0 +1,30 @@
+{% extends "layout_app.html" %}
+{% block title %}My profile · Library System{% endblock %}
+{% block content %}
+<header><h1>My profile</h1></header>
+<section class="panel">
+  <div class="profile-head">
+    {% if user.photo %}
+      <img class="avatar" src="{{ user.photo.url }}" alt="Profile photo of {{ user.display_name }}">
+    {% else %}
+      <div class="avatar avatar-fallback" aria-hidden="true">{{ user.display_name|slice:":1"|upper }}</div>
+    {% endif %}
+    <div>
+      <h2>{{ user.display_name }}</h2>
+      <p class="muted" style="margin:0">{{ user.get_role_display }}</p>
+    </div>
+  </div>
+  <dl class="details">
+    <dt>Username</dt><dd>{{ user.username }}</dd>
+    <dt>Email</dt><dd>{{ user.email }}</dd>
+    <dt>Contact number</dt><dd>{{ user.contact_no|default:"Not provided" }}</dd>
+    <dt>School ID number</dt><dd>{{ user.id_number|default:"Not provided" }}</dd>
+    {% if user.is_member %}<dt>Member type</dt><dd>{{ user.get_member_type_display|default:"Not set" }}</dd>{% endif %}
+    <dt>Joined</dt><dd>{{ user.date_joined|date:"F j, Y" }}</dd>
+  </dl>
+  <div class="actions-row">
+    <a class="btn" href="{% url 'accounts:profile_edit' %}">Edit profile</a>
+    <a class="btn btn-quiet" href="{% url 'accounts:password_change' %}">Change password</a>
+  </div>
+</section>
+{% endblock %}

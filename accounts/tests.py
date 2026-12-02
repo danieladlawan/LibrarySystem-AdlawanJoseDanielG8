@@ -1,0 +1,262 @@
+import io
+import shutil
+import tempfile
+from datetime import timedelta
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+from PIL import Image
+
+from .models import User
+
+PW = "Str0ng!Pass#2026"
+TMP_MEDIA = tempfile.mkdtemp()
+
+
+def make_user(username, role=User.Role.MEMBER, **extra):
+    return User.objects.create_user(
+        username=username, email=f"{username}@school.test", password=PW, role=role,
+        first_name=username.title(), last_name="Test", **extra,
+    )
+
+
+def reg_data(**over):
+    data = {
+        "first_name": "Maria", "last_name": "Cruz", "username": "maria", "email": "maria@school.test",
+        "member_type": "student", "id_number": "2026-0001", "contact_no": "09171234567",
+        "password1": PW, "password2": PW,
+    }
+    data.update(over)
+    return data
+
+
+class RegistrationTests(TestCase):
+    def test_valid_registration_creates_hashed_member(self):
+        r = self.client.post(reverse("accounts:register"), reg_data(), follow=True)
+        self.assertRedirects(r, reverse("accounts:login"))
+        self.assertContains(r, "Account created")
+        u = User.objects.get(username="maria")
+        self.assertEqual(u.role, User.Role.MEMBER)
+        self.assertNotEqual(u.password, PW)
+        self.assertTrue(u.password.startswith(("pbkdf2_", "argon2", "bcrypt")))
+        self.assertTrue(u.check_password(PW))
+
+    def test_cannot_pick_a_staff_role_at_signup(self):
+        self.client.post(reverse("accounts:register"), reg_data(role="librarian"))
+        self.assertEqual(User.objects.get(username="maria").role, User.Role.MEMBER)
+
+    def test_required_fields(self):
+        r = self.client.post(reverse("accounts:register"), {})
+        for f in ("first_name", "last_name", "username", "email", "password1", "password2"):
+            self.assertIn(f, r.context["form"].errors)
+        self.assertContains(r, "couldn&#x27;t create your account")
+
+    def test_invalid_email(self):
+        r = self.client.post(reverse("accounts:register"), reg_data(email="not-an-email"))
+        self.assertIn("email", r.context["form"].errors)
+
+    def test_duplicate_username_and_email_case_insensitive(self):
+        make_user("maria")
+        r = self.client.post(reverse("accounts:register"), reg_data(username="MARIA", email="MARIA@school.test"))
+        self.assertIn("username", r.context["form"].errors)
+        self.assertIn("email", r.context["form"].errors)
+
+    def test_password_mismatch(self):
+        r = self.client.post(reverse("accounts:register"), reg_data(password2="Different!123"))
+        self.assertIn("password2", r.context["form"].errors)
+
+    def test_weak_password_rejected(self):
+        r = self.client.post(reverse("accounts:register"), reg_data(password1="12345678", password2="12345678"))
+        self.assertIn("password2", r.context["form"].errors)
+
+    def test_blank_id_numbers_do_not_collide(self):
+        for name in ("a1", "b2"):
+            r = self.client.post(reverse("accounts:register"), reg_data(username=name, email=f"{name}@s.test", id_number=""))
+            self.assertEqual(r.status_code, 302)
+        self.assertEqual(User.objects.filter(id_number__isnull=True).count(), 2)
+
+
+class LoginLogoutTests(TestCase):
+    def setUp(self):
+        self.member = make_user("mem")
+        self.librarian = make_user("lib", User.Role.LIBRARIAN)
+        self.assistant = make_user("asst", User.Role.ASSISTANT)
+
+    def login(self, ident, pw=PW):
+        return self.client.post(reverse("accounts:login"), {"username": ident, "password": pw})
+
+    def test_each_role_lands_on_own_dashboard(self):
+        self.assertRedirects(self.login("lib"), reverse("accounts:dashboard_librarian"))
+        self.client.logout()
+        self.assertRedirects(self.login("asst"), reverse("accounts:dashboard_assistant"))
+        self.client.logout()
+        self.assertRedirects(self.login("mem"), reverse("accounts:dashboard_member"))
+
+    def test_login_with_email(self):
+        self.assertRedirects(self.login("mem@school.test"), reverse("accounts:dashboard_member"))
+
+    def test_invalid_credentials_show_error(self):
+        r = self.login("mem", "wrong")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Incorrect username/email or password")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_lockout_after_five_failures(self):
+        for _ in range(5):
+            self.login("mem", "wrong")
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.is_locked)
+        r = self.login("mem", PW)  # correct password still refused while locked
+        self.assertContains(r, "locked")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_lock_expires_and_success_resets_counter(self):
+        self.member.locked_until = timezone.now() - timedelta(minutes=1)
+        self.member.failed_attempts = 3
+        self.member.save()
+        self.assertRedirects(self.login("mem"), reverse("accounts:dashboard_member"))
+        self.member.refresh_from_db()
+        self.assertEqual((self.member.failed_attempts, self.member.locked_until), (0, None))
+
+    def test_inactive_account_cannot_log_in(self):
+        self.member.is_active = False
+        self.member.save()
+        r = self.login("mem")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_logout_ends_session(self):
+        self.login("mem")
+        r = self.client.post(reverse("accounts:logout"), follow=True)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertContains(r, "logged out")
+        self.assertRedirects(self.client.get(reverse("accounts:dashboard")), f"{reverse('accounts:login')}?next={reverse('accounts:dashboard')}")
+
+    def test_logout_requires_post(self):
+        self.login("mem")
+        self.assertEqual(self.client.get(reverse("accounts:logout")).status_code, 405)
+
+    def test_external_next_is_ignored(self):
+        r = self.client.post(reverse("accounts:login") + "?next=https://evil.example/", {"username": "mem", "password": PW})
+        self.assertRedirects(r, reverse("accounts:dashboard_member"))
+
+
+class AccessControlTests(TestCase):
+    def setUp(self):
+        self.users = {
+            "librarian": make_user("lib", User.Role.LIBRARIAN),
+            "assistant": make_user("asst", User.Role.ASSISTANT),
+            "member": make_user("mem"),
+        }
+
+    def test_logged_out_redirected_to_login(self):
+        for name in ("dashboard", "dashboard_librarian", "dashboard_assistant", "dashboard_member", "profile", "profile_edit", "password_change"):
+            url = reverse(f"accounts:{name}")
+            self.assertRedirects(self.client.get(url), f"{reverse('accounts:login')}?next={url}", msg_prefix=name)
+
+    def test_role_cannot_open_other_dashboards(self):
+        for role, user in self.users.items():
+            self.client.force_login(user)
+            for other in self.users:
+                r = self.client.get(reverse(f"accounts:dashboard_{other}"))
+                self.assertEqual(r.status_code, 200 if other == role else 403, f"{role} -> {other}")
+
+    def test_dashboard_router(self):
+        for role, user in self.users.items():
+            self.client.force_login(user)
+            self.assertRedirects(self.client.get(reverse("accounts:dashboard")), reverse(f"accounts:dashboard_{role}"))
+
+    def test_navigation_matches_role(self):
+        self.client.force_login(self.users["librarian"])
+        self.assertContains(self.client.get(reverse("accounts:dashboard_librarian")), "Borrowing &amp; returns")
+        self.client.force_login(self.users["assistant"])
+        r = self.client.get(reverse("accounts:dashboard_assistant"))
+        self.assertContains(r, "Authors")
+        self.assertNotContains(r, "Overdue list")
+
+    def test_authenticated_user_skips_login_and_register(self):
+        self.client.force_login(self.users["member"])
+        for name in ("login", "register"):
+            self.assertRedirects(self.client.get(reverse(f"accounts:{name}")), reverse("accounts:dashboard_member"))
+
+
+@override_settings(MEDIA_ROOT=TMP_MEDIA)
+class ProfileTests(TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(TMP_MEDIA, ignore_errors=True)
+        super().tearDownClass()
+
+    def setUp(self):
+        self.me = make_user("me", member_type="student")
+        self.other = make_user("other")
+        self.client.force_login(self.me)
+
+    def image(self, name="p.png", size=(20, 20)):
+        buf = io.BytesIO()
+        Image.new("RGB", size, "green").save(buf, "PNG")
+        return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+    def post(self, **over):
+        data = {"first_name": "Me", "last_name": "Updated", "email": "me@school.test", "contact_no": "0917", "id_number": "", "member_type": "faculty"}
+        data.update(over)
+        return self.client.post(reverse("accounts:profile_edit"), data, follow=True)
+
+    def test_view_own_profile(self):
+        self.assertContains(self.client.get(reverse("accounts:profile")), "me@school.test")
+
+    def test_update_profile(self):
+        r = self.post()
+        self.assertContains(r, "Profile updated")
+        self.me.refresh_from_db()
+        self.assertEqual((self.me.last_name, self.me.contact_no, self.me.member_type), ("Updated", "0917", "faculty"))
+
+    def test_only_edits_own_record(self):
+        self.post(email="hijack@school.test", last_name="Hijack")
+        self.other.refresh_from_db()
+        self.assertEqual(self.other.last_name, "Test")
+        self.assertEqual(self.other.email, "other@school.test")
+
+    def test_username_and_role_cannot_be_changed(self):
+        self.post(username="newname", role="librarian")
+        self.me.refresh_from_db()
+        self.assertEqual((self.me.username, self.me.role), ("me", User.Role.MEMBER))
+
+    def test_email_must_be_unique(self):
+        r = self.post(email="OTHER@school.test")
+        self.assertIn("email", r.context["form"].errors)
+
+    def test_photo_upload_replace_and_remove(self):
+        self.post(photo=self.image("a.png"))
+        self.me.refresh_from_db()
+        first = self.me.photo.path
+        self.assertTrue(self.me.photo.name.startswith(f"profile_photos/user_{self.me.pk}/"))
+        self.post(photo=self.image("b.png"))
+        self.me.refresh_from_db()
+        import os
+        self.assertFalse(os.path.exists(first))
+        self.post(remove_photo="on")
+        self.me.refresh_from_db()
+        self.assertFalse(self.me.photo)
+
+    def test_non_image_rejected(self):
+        bad = SimpleUploadedFile("x.png", b"not an image", content_type="image/png")
+        self.assertIn("photo", self.post(photo=bad).context["form"].errors)
+
+    def test_staff_profile_hides_member_type(self):
+        self.client.force_login(make_user("boss", User.Role.LIBRARIAN))
+        self.assertNotContains(self.client.get(reverse("accounts:profile_edit")), 'name="member_type"')
+
+    def test_password_change(self):
+        r = self.client.post(reverse("accounts:password_change"), {"old_password": PW, "new_password1": "An0ther!Pass#77", "new_password2": "An0ther!Pass#77"}, follow=True)
+        self.assertContains(r, "Password changed")
+        self.me.refresh_from_db()
+        self.assertTrue(self.me.check_password("An0ther!Pass#77"))
+
+
+class CreateSuperuserTests(TestCase):
+    def test_superuser_is_librarian(self):
+        u = User.objects.create_superuser("root", "root@school.test", PW)
+        self.assertEqual(u.role, User.Role.LIBRARIAN)

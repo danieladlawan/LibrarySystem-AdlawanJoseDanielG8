@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Not allowed · Library System{% endblock %}
+{% block body %}
+<main class="denied">
+  <h1>You can't open this page</h1>
+  <p>Your account role doesn't have access to it.</p>
+  {% if user.is_authenticated %}
+    <a class="btn" href="{{ user.dashboard_url }}">Go to my dashboard</a>
+  {% else %}
+    <a class="btn" href="{% url 'accounts:login' %}">Log in</a>
+  {% endif %}
+</main>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Library System{% endblock %}
+{% block body %}
+<header class="topbar">
+  <a class="brand" href="{% url 'accounts:home' %}">Library System</a>
+  <nav aria-label="Account">
+    <a class="link" href="{% url 'accounts:login' %}">Log in</a>
+    <a class="btn btn-quiet" href="{% url 'accounts:register' %}">Create account</a>
+  </nav>
+</header>
+<main class="landing">
+  {% include "partials/messages.html" %}
+  <div>
+    <h1>Know if the book is on the shelf before you walk over.</h1>
+    <p class="lede">The school library is moving from paper logbooks to one shared record of what is available, who has it, and when it is due.</p>
+    <div class="actions">
+      <a class="btn" href="{% url 'accounts:register' %}">Create an account</a>
+      <a class="btn btn-quiet" href="{% url 'accounts:login' %}">Log in</a>
+    </div>
+  </div>
+  <div class="landing-facts">
+    <div><h3>Students and faculty</h3><p class="muted">Search by title or author and see availability right away.</p></div>
+    <div><h3>Librarian</h3><p class="muted">Record borrowing and returns and see what is overdue.</p></div>
+    <div><h3>Library assistant</h3><p class="muted">Keep books, authors, categories and copies up to date.</p></div>
+  </div>
+</main>
+{% endblock %}

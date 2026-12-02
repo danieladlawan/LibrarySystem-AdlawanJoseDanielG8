@@ -1,0 +1,31 @@
+{% extends "layout_public.html" %}
+{% block title %}Create account · Library System{% endblock %}
+{% block content %}
+<section class="catalog-card">
+  <div class="card-head">
+    <h1>Create an account</h1>
+    <p>Members can search the catalog and track their details.</p>
+  </div>
+  <div class="card-body">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="row2">
+        {% include "partials/field.html" with field=form.first_name %}
+        {% include "partials/field.html" with field=form.last_name %}
+      </div>
+      {% include "partials/field.html" with field=form.username %}
+      {% include "partials/field.html" with field=form.email %}
+      <div class="row2">
+        {% include "partials/field.html" with field=form.member_type %}
+        {% include "partials/field.html" with field=form.id_number %}
+      </div>
+      {% include "partials/field.html" with field=form.contact_no %}
+      {% include "partials/field.html" with field=form.password1 %}
+      {% include "partials/field.html" with field=form.password2 %}
+      <button class="btn btn-block" type="submit">Create account</button>
+    </form>
+    <p class="card-foot">Already registered? <a href="{% url 'accounts:login' %}">Log in</a>.</p>
+  </div>
+</section>
+{% endblock %}

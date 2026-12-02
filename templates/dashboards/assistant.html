@@ -1,0 +1,15 @@
+{% extends "layout_app.html" %}
+{% block title %}Assistant dashboard · Library System{% endblock %}
+{% block content %}
+<header><h1>Library assistant dashboard</h1><p class="muted">Welcome, {{ user.display_name }}.</p></header>
+<section class="panel">
+  <h2>What you can do</h2>
+  <p>Your account keeps the catalog accurate: add and update books, authors, categories and copies.</p>
+  <p class="muted">Borrowing, returns, member records and the activity log are handled by the librarian, so they won't appear in your menu.</p>
+  <ul class="checklist">
+    <li>Books and authors <span class="muted">(next phase)</span></li>
+    <li>Categories <span class="muted">(next phase)</span></li>
+    <li>Physical copies and shelf locations <span class="muted">(next phase)</span></li>
+  </ul>
+</section>
+{% endblock %}

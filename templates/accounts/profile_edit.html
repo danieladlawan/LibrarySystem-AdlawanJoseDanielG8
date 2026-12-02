@@ -1,0 +1,30 @@
+{% extends "layout_app.html" %}
+{% block title %}Edit profile · Library System{% endblock %}
+{% block content %}
+<header><h1>Edit profile</h1><p class="muted">Your username and role can only be changed by the librarian.</p></header>
+<section class="panel edit-form">
+  <form method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    {% if user.photo %}<img class="avatar" src="{{ user.photo.url }}" alt="Current profile photo" style="margin-bottom:1rem">{% endif %}
+    {% for field in form %}
+      {% if field.name == "photo" %}
+        <div class="field{% if field.errors %} has-error{% endif %}">
+          <label for="{{ field.id_for_label }}">Profile photo <span class="muted">(optional)</span></label>
+          {{ field }}
+          <div class="help">{{ field.help_text }}</div>
+          {% for error in field.errors %}<div class="error-text">{{ error }}</div>{% endfor %}
+        </div>
+      {% elif field.name == "remove_photo" %}
+        <div class="field"><label>{{ field }} {{ field.label }}</label></div>
+      {% else %}
+        {% include "partials/field.html" %}
+      {% endif %}
+    {% endfor %}
+    <div class="actions-row">
+      <button class="btn" type="submit">Save changes</button>
+      <a class="btn btn-quiet" href="{% url 'accounts:profile' %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

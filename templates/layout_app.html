@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="app">
+  {% include "partials/sidebar.html" %}
+  <main class="main" id="main">
+    {% include "partials/messages.html" %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
