@@ -307,6 +307,12 @@ class CatalogTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertFalse(Book.objects.exists())
 
+    def test_blank_isbn_is_saved(self):
+        self.client.force_login(self.librarian)
+        response = self.client.post(reverse("accounts:book_create"), self.book_data(isbn=""), follow=True)
+        self.assertContains(response, "Book added to the catalog")
+        self.assertIsNone(Book.objects.get(title="The Little Prince").isbn)
+
     def test_invalid_isbn_and_zero_stock_are_rejected(self):
         self.client.force_login(self.librarian)
         response = self.client.post(reverse("accounts:book_create"), self.book_data(isbn="123", copies_total="0"))
