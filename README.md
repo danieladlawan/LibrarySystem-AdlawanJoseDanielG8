@@ -58,9 +58,11 @@ New staff accounts: log in as `librarian`, open `/admin/` → Users → Add, and
 
 ### Tests
 ```bash
-python manage.py test accounts
+python manage.py test
 ```
-The test runner creates and drops a temporary `test_<dbname>` database, so your PostgreSQL user needs the `CREATEDB` privilege (on Supabase, run tests against a local Postgres instead).
+This runs every test in the project, including registration, login, catalog, and borrowing. The core borrowing tests cover a valid request, rejected input, login required, and a member blocked from another member's request.
+
+Django creates and drops a temporary `test_<dbname>` database. When `DATABASE_URL` uses the Supabase session pooler (`postgres.<project-ref>` on `pooler.supabase.com`), `manage.py test` switches to the direct host `db.<project-ref>.supabase.co` for that run only. The app itself keeps using the pooler. The database role needs permission to create a database. Set `DEBUG=False` in `.env` before a demonstration so unknown addresses show `templates/404.html` and unexpected errors show `templates/500.html`.
 
 ### Try the borrowing flow
 1. Sign in as a Librarian or Assistant and add a book with at least one copy.

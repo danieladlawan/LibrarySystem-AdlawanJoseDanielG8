@@ -162,7 +162,7 @@ def book_delete(request, pk):
 @role_required(User.Role.MEMBER)
 def loan_request(request, book_pk):
     book = get_object_or_404(Book, pk=book_pk)
-    form = LoanRequestForm(request.POST or None)
+    form = LoanRequestForm(request.POST if request.method == "POST" else None)
     rules = LOAN_RULES.get(request.user.member_type)
     if request.method == "POST" and form.is_valid():
         if not rules:
