@@ -126,6 +126,17 @@ dl.details dd { margin: 0; overflow-wrap: anywhere; }
 .avatar { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 2px solid var(--line); background: var(--mist); }
 .avatar-fallback { display: grid; place-items: center; font: 600 2.2rem var(--serif); color: var(--ink); }
 .actions-row { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1.25rem; }
+.search-row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.search-row input { flex: 1 1 15rem; min-width: 0; padding: .6rem .7rem; font: 1rem var(--sans); border: 1px solid #98a8ba; border-radius: var(--radius); }
+.book-row { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.book-row h2 { margin-bottom: .2rem; }
+.book-row p { margin-bottom: .35rem; }
+.loan-row { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.loan-row h2 { margin-bottom: .2rem; }
+.loan-row p { margin-bottom: .35rem; }
+.loan-row .actions-row { align-items: flex-start; }
+.loan-row form { margin: 0; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
 .edit-form { max-width: 560px; }
 .denied { max-width: 520px; margin: 4rem auto; padding: 0 1.5rem; }
 

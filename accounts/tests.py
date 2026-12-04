@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from .models import User
+from .models import Book, Loan, User
 
 PW = "Str0ng!Pass#2026"
 TMP_MEDIA = tempfile.mkdtemp()
@@ -260,3 +260,172 @@ class CreateSuperuserTests(TestCase):
     def test_superuser_is_librarian(self):
         u = User.objects.create_superuser("root", "root@school.test", PW)
         self.assertEqual(u.role, User.Role.LIBRARIAN)
+
+
+class CatalogTests(TestCase):
+    def setUp(self):
+        self.member = make_user("catalog_member")
+        self.assistant = make_user("catalog_assistant", User.Role.ASSISTANT)
+        self.librarian = make_user("catalog_librarian", User.Role.LIBRARIAN)
+
+    def book_data(self, **overrides):
+        data = {
+            "title": "The Little Prince",
+            "author": "Antoine de Saint-Exupery",
+            "category": "Fiction",
+            "isbn": "9780156012195",
+            "published_year": "1943",
+            "copies_total": "3",
+        }
+        data.update(overrides)
+        return data
+
+    def test_authenticated_member_can_search_catalog(self):
+        Book.objects.create(**self.book_data(isbn="9780156012195", published_year=1943, copies_total=3, created_by=self.assistant))
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("accounts:book_list"), {"q": "prince"})
+        self.assertContains(response, "The Little Prince")
+        self.assertNotContains(response, "No books match")
+
+    def test_staff_can_create_update_and_delete_book(self):
+        self.client.force_login(self.assistant)
+        response = self.client.post(reverse("accounts:book_create"), self.book_data(), follow=True)
+        self.assertContains(response, "Book added to the catalog")
+        book = Book.objects.get(title="The Little Prince")
+        self.assertEqual(book.created_by, self.assistant)
+        response = self.client.post(reverse("accounts:book_update", args=[book.pk]), self.book_data(title="Updated title"), follow=True)
+        self.assertContains(response, "Book details updated")
+        book.refresh_from_db()
+        self.assertEqual(book.title, "Updated title")
+        response = self.client.post(reverse("accounts:book_delete", args=[book.pk]), follow=True)
+        self.assertContains(response, "Book removed from the catalog")
+        self.assertFalse(Book.objects.filter(pk=book.pk).exists())
+
+    def test_members_cannot_manage_catalog(self):
+        self.client.force_login(self.member)
+        response = self.client.post(reverse("accounts:book_create"), self.book_data())
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Book.objects.exists())
+
+    def test_invalid_isbn_and_zero_stock_are_rejected(self):
+        self.client.force_login(self.librarian)
+        response = self.client.post(reverse("accounts:book_create"), self.book_data(isbn="123", copies_total="0"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("isbn", response.context["form"].errors)
+        self.assertIn("copies_total", response.context["form"].errors)
+        self.assertFalse(Book.objects.exists())
+
+    def test_catalog_requires_login(self):
+        response = self.client.get(reverse("accounts:book_list"))
+        self.assertRedirects(response, f"{reverse('accounts:login')}?next={reverse('accounts:book_list')}")
+
+
+class LoanTests(TestCase):
+    def setUp(self):
+        self.member = make_user("loan_member", member_type="student")
+        self.other_member = make_user("other_member", member_type="faculty")
+        self.librarian = make_user("loan_librarian", User.Role.LIBRARIAN)
+        self.assistant = make_user("loan_assistant", User.Role.ASSISTANT)
+        self.book = self.create_book("Borrowing Basics")
+
+    def create_book(self, title, copies=1):
+        return Book.objects.create(
+            title=title,
+            author="A. Author",
+            category="Reference",
+            copies_total=copies,
+            created_by=self.assistant,
+        )
+
+    def request_book(self, member=None, book=None):
+        self.client.force_login(member or self.member)
+        return self.client.post(
+            reverse("accounts:loan_request", args=[(book or self.book).pk]),
+            {"accepts_rules": "on"},
+            follow=True,
+        )
+
+    def test_member_request_issue_and_return_end_to_end(self):
+        response = self.request_book()
+        self.assertContains(response, "Book request submitted")
+        loan = Loan.objects.get(member=self.member, book=self.book)
+        self.assertEqual(loan.status, Loan.Status.REQUESTED)
+
+        response = self.client.get(reverse("accounts:loan_list"))
+        self.assertContains(response, "Borrowing Basics")
+        self.assertNotContains(response, "other_member")
+
+        self.client.force_login(self.librarian)
+        self.assertContains(self.client.get(reverse("accounts:loan_list")), "loan_member")
+        self.client.post(reverse("accounts:loan_issue", args=[loan.pk]), follow=True)
+        loan.refresh_from_db()
+        self.assertEqual(loan.status, Loan.Status.ON_LOAN)
+        self.assertEqual(loan.issued_by, self.librarian)
+        self.assertEqual(loan.due_date, timezone.localdate() + timedelta(days=7))
+
+        self.client.post(reverse("accounts:loan_return", args=[loan.pk]), follow=True)
+        loan.refresh_from_db()
+        self.assertEqual(loan.status, Loan.Status.RETURNED)
+        self.assertEqual(loan.returned_by, self.librarian)
+        self.assertIsNotNone(loan.returned_at)
+
+    def test_member_can_cancel_own_pending_request_only(self):
+        self.request_book()
+        loan = Loan.objects.get(member=self.member, book=self.book)
+        self.client.post(reverse("accounts:loan_cancel", args=[loan.pk]), follow=True)
+        self.assertFalse(Loan.objects.filter(pk=loan.pk).exists())
+
+        other_loan = Loan.objects.create(member=self.other_member, book=self.book)
+        self.client.force_login(self.member)
+        response = self.client.post(reverse("accounts:loan_cancel", args=[other_loan.pk]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_only_librarian_can_process_loans(self):
+        loan = Loan.objects.create(member=self.member, book=self.book)
+        self.client.force_login(self.assistant)
+        self.assertEqual(self.client.get(reverse("accounts:loan_list")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("accounts:loan_issue", args=[loan.pk])).status_code, 403)
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.post(reverse("accounts:loan_return", args=[loan.pk])).status_code, 403)
+
+    def test_student_cannot_exceed_three_active_or_pending_requests(self):
+        for index in range(3):
+            self.request_book(book=self.create_book(f"Limit book {index}"))
+        response = self.request_book(book=self.create_book("One too many"))
+        self.assertContains(response, "Your member limit is 3 books at a time")
+        self.assertEqual(Loan.objects.filter(member=self.member).count(), 3)
+
+    def test_librarian_cannot_issue_more_copies_than_inventory(self):
+        second_member = self.other_member
+        first = Loan.objects.create(member=self.member, book=self.book)
+        second = Loan.objects.create(member=second_member, book=self.book)
+        self.client.force_login(self.librarian)
+        self.client.post(reverse("accounts:loan_issue", args=[first.pk]))
+        response = self.client.post(reverse("accounts:loan_issue", args=[second.pk]), follow=True)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.status, Loan.Status.ON_LOAN)
+        self.assertEqual(second.status, Loan.Status.REQUESTED)
+        self.assertContains(response, "No copies are currently available to issue")
+
+    def test_member_cannot_forge_request_for_unavailable_copy(self):
+        Loan.objects.create(member=self.other_member, book=self.book, status=Loan.Status.ON_LOAN)
+        self.client.force_login(self.member)
+        response = self.client.post(
+            reverse("accounts:loan_request", args=[self.book.pk]),
+            {"accepts_rules": "on"},
+            follow=True,
+        )
+        self.assertContains(response, "No copies are currently available to request")
+        self.assertFalse(Loan.objects.filter(member=self.member, book=self.book).exists())
+
+    def test_request_requires_confirmation_and_book_history_prevents_deletion(self):
+        self.client.force_login(self.member)
+        response = self.client.post(reverse("accounts:loan_request", args=[self.book.pk]), {})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("accepts_rules", response.context["form"].errors)
+        Loan.objects.create(member=self.member, book=self.book, status=Loan.Status.RETURNED)
+        self.client.force_login(self.assistant)
+        response = self.client.post(reverse("accounts:book_delete", args=[self.book.pk]), follow=True)
+        self.assertContains(response, "has loan history and cannot be removed")
+        self.assertTrue(Book.objects.filter(pk=self.book.pk).exists())

@@ -8,13 +8,14 @@
   <div class="panel {% if disabled_count %}alert{% endif %}"><div class="num">{{ disabled_count }}</div><p class="muted" style="margin:0">Disabled accounts</p></div>
 </div>
 <section class="panel">
-  <h2>Your tools</h2>
-  <p class="muted">Accounts and roles are ready. The library modules below arrive in the next phases, and the sidebar shows where they will live.</p>
+  <h2>Library tools</h2>
+  <p class="muted">Manage the book catalog, member requests, checkouts, and returns.</p>
+  <div class="actions-row"><a class="btn" href="{% url 'accounts:book_create' %}">Add a book</a><a class="btn btn-quiet" href="{% url 'accounts:book_list' %}">Browse catalog</a><a class="btn btn-quiet" href="{% url 'accounts:loan_list' %}">Borrowing &amp; returns ({{ pending_loan_count }} pending)</a></div>
   <ul class="checklist">
     <li class="done">Staff login with lockout, and role-based access</li>
-    <li>Catalog management (books, authors, categories, copies)</li>
+    <li class="done">Catalog management</li>
     <li>Member records and borrowing limits</li>
-    <li>Borrowing, returns and the overdue list</li>
+    <li class="done">Borrowing requests, checkouts, and returns</li>
     <li>Activity log</li>
   </ul>
   {% if user.is_superuser %}<div class="actions-row"><a class="btn btn-quiet" href="{% url 'admin:index' %}">Manage accounts and roles</a></div>{% endif %}

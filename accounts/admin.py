@@ -1,7 +1,22 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import User
+from .models import Book, Loan, User
+
+
+@admin.register(Book)
+class BookAdmin(admin.ModelAdmin):
+    list_display = ("title", "author", "category", "isbn", "copies_total", "created_by")
+    search_fields = ("title", "author", "category", "isbn")
+    list_filter = ("category",)
+
+
+@admin.register(Loan)
+class LoanAdmin(admin.ModelAdmin):
+    list_display = ("book", "member", "status", "requested_at", "due_date", "issued_by", "returned_by")
+    list_filter = ("status",)
+    search_fields = ("book__title", "member__username", "member__email")
+    readonly_fields = ("requested_at", "issued_at", "returned_at")
 
 
 @admin.register(User)
