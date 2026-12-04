@@ -131,6 +131,12 @@ dl.details dd { margin: 0; overflow-wrap: anywhere; }
 .book-row { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .book-row h2 { margin-bottom: .2rem; }
 .book-row p { margin-bottom: .35rem; }
+.loan-row { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.loan-row h2 { margin-bottom: .2rem; }
+.loan-row p { margin-bottom: .35rem; }
+.loan-row .actions-row { align-items: flex-start; }
+.loan-row form { margin: 0; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
 .edit-form { max-width: 560px; }
 .denied { max-width: 520px; margin: 4rem auto; padding: 0 1.5rem; }
 

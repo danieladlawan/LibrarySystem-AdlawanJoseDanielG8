@@ -17,8 +17,12 @@
       <div><h2>{{ book.title }}</h2><p class="muted">{{ book.author }} · {{ book.category }}</p>
         {% if book.isbn %}<p>ISBN {{ book.isbn }}</p>{% endif %}
         {% if book.published_year %}<p>Published {{ book.published_year }}</p>{% endif %}
-        <p>{{ book.copies_total }} cop{{ book.copies_total|pluralize:"y,ies" }} in the collection</p>
+        <p>{{ book.available_copies }} of {{ book.copies_total }} cop{{ book.copies_total|pluralize:"y,ies" }} available</p>
       </div>
+      {% if user.is_member %}
+        {% if book.available_copies > 0 %}<div class="actions-row"><a href="{% url 'accounts:loan_request' book.pk %}">Request this book</a></div>
+        {% else %}<p class="muted">Currently unavailable</p>{% endif %}
+      {% endif %}
       {% if user.is_librarian or user.is_assistant %}
         <div class="actions-row"><a href="{% url 'accounts:book_update' book.pk %}">Edit</a><a href="{% url 'accounts:book_delete' book.pk %}">Remove</a></div>
       {% endif %}

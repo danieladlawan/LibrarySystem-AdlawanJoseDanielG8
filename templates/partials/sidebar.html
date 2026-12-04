@@ -10,7 +10,7 @@
       <li class="group">{% if user.is_librarian %}Library work{% elif user.is_assistant %}Catalog work{% else %}Library{% endif %}</li>
       {% if user.is_librarian %}
         <li><a href="{% url 'accounts:book_list' %}" {% if current == "book_list" %}aria-current="page"{% endif %}>Catalog</a></li>
-        <li class="soon">Borrowing &amp; returns <small>Next</small></li>
+        <li><a href="{% url 'accounts:loan_list' %}" {% if current == "loan_list" %}aria-current="page"{% endif %}>Borrowing &amp; returns</a></li>
         <li class="soon">Overdue list <small>Next</small></li>
         <li class="soon">Members <small>Next</small></li>
         <li class="soon">Activity log <small>Next</small></li>
@@ -21,6 +21,7 @@
         <li class="soon">Copies <small>Next</small></li>
       {% else %}
         <li><a href="{% url 'accounts:book_list' %}" {% if current == "book_list" %}aria-current="page"{% endif %}>Search catalog</a></li>
+        <li><a href="{% url 'accounts:loan_list' %}" {% if current == "loan_list" %}aria-current="page"{% endif %}>My loans</a></li>
       {% endif %}
     </ul>
   </nav>

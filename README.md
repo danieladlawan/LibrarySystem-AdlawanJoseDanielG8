@@ -1,16 +1,25 @@
-# Library System (IM2 – Phase 1: Account Feature)
+# Library System (IM2 – Phase 2: Book Borrowing and Returns)
 
-Web-based book search and borrowing management for the school library.
+Web-based book catalog and borrowing management for the school library.
 Built with **Django (templates)** and **PostgreSQL / Supabase**.
 
-## What this phase includes
+## Core feature: book borrowing and returns
+- Members search the catalog, submit requests, and view only their own pending requests, checkouts, and history.
+- A Librarian reviews requests, issues available copies, declines requests, and records returns.
+- Requests and checkouts count toward the member's role-based loan limit. Students and campus staff may hold 3 books for 7 days; faculty may hold 5 books for 14 days.
+- Inventory availability, duplicate active requests, due dates, and member limits are checked on the server. Issue and return records include timestamps and staff actors.
+- Members can cancel pending requests. Books with loan history cannot be deleted, and total copies cannot be reduced below the number currently checked out.
+- Librarians and assistants create, search, update, and remove catalog records. The catalog searches by title, author, category, and ISBN; ISBN-10/13 and publication year are validated.
+- `Book` and `Loan` tables are persisted through migrations and linked to their creator, borrowing member, and staff who issue or receive a return.
+
+## Standard account features
 - **Registration** with validation (required fields, valid + unique email/username, matching passwords, Django password rules). Passwords are hashed by Django.
 - **Login / logout** with clear errors, login by username *or* email, 15-minute lockout after 5 failed attempts (SDD BR-03), disabled accounts blocked (BR-02). Logout is a POST.
 - **Role-based dashboards** – `Librarian`, `Library assistant`, `Member`. Each role has its own dashboard, navigation, and URL. Opening another role's URL returns a 403 page; logged-out users are sent to login.
 - **Profile** – view and edit your own details (name, email, contact number, school ID, member type, photo), plus change password. There is no user id in the profile URLs, so a user can only reach their own record.
 
 ### Roles and the SDD
-The SDD says borrowers do not log in. This assignment requires registration and role dashboards, so **Member** is a self-registered role for students, faculty, and campus staff. **Librarian** and **Library assistant** are staff roles that cannot be self-registered; the Librarian creates them. Phase 2 will link a `Member` login to the `member` / `member_type` tables from the SDD.
+The SDD says borrowers do not log in. This assignment requires registration and role dashboards, so **Member** is a self-registered role for students, faculty, and campus staff. **Librarian** and **Library assistant** are staff roles that cannot be self-registered; the Librarian creates them. Loan limits use the member type stored on the Member account.
 
 ## Setup
 
@@ -50,11 +59,18 @@ python manage.py test accounts
 ```
 The test runner creates and drops a temporary `test_<dbname>` database, so your PostgreSQL user needs the `CREATEDB` privilege (on Supabase, run tests against a local Postgres instead).
 
+### Try the borrowing flow
+1. Sign in as a Librarian or Assistant and add a book with at least one copy.
+2. Register a Member account and choose its member type in the profile.
+3. Sign in as the Member, search the catalog, and submit a request.
+4. Sign in as the Librarian, issue the request, then record its return from Borrowing & returns.
+5. Sign back in as the Member to view its status and due date.
+
 ## Structure
 ```
 config/          settings (env-driven), root URLs
-accounts/        custom User model (role, profile, lockout), forms, views, role_required decorator, tests
-templates/       base + public/app layouts, auth, profile, one dashboard per role
+accounts/        custom User, Book, Loan models; forms, role-protected views, migrations, tests
+templates/       base + public/app layouts, auth, profile, catalog, loans, role dashboards
 static/css/      app.css
 ```
 
@@ -66,4 +82,6 @@ static/css/      app.css
 | `/logout/` | POST, logged in |
 | `/dashboard/` | routes to your role's dashboard |
 | `/dashboard/librarian/` `/assistant/` `/member/` | that role only |
+| `/catalog/books/` | logged-in catalog search; catalog CRUD is staff-only |
+| `/loans/` | member's own loans or all loans for the Librarian |
 | `/profile/`, `/profile/edit/`, `/profile/password/` | logged in, own record |
