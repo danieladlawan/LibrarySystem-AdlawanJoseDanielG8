@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from .models import User
+from .models import Book, User
 
 PW = "Str0ng!Pass#2026"
 TMP_MEDIA = tempfile.mkdtemp()
@@ -260,3 +260,61 @@ class CreateSuperuserTests(TestCase):
     def test_superuser_is_librarian(self):
         u = User.objects.create_superuser("root", "root@school.test", PW)
         self.assertEqual(u.role, User.Role.LIBRARIAN)
+
+
+class CatalogTests(TestCase):
+    def setUp(self):
+        self.member = make_user("catalog_member")
+        self.assistant = make_user("catalog_assistant", User.Role.ASSISTANT)
+        self.librarian = make_user("catalog_librarian", User.Role.LIBRARIAN)
+
+    def book_data(self, **overrides):
+        data = {
+            "title": "The Little Prince",
+            "author": "Antoine de Saint-Exupery",
+            "category": "Fiction",
+            "isbn": "9780156012195",
+            "published_year": "1943",
+            "copies_total": "3",
+        }
+        data.update(overrides)
+        return data
+
+    def test_authenticated_member_can_search_catalog(self):
+        Book.objects.create(**self.book_data(isbn="9780156012195", published_year=1943, copies_total=3, created_by=self.assistant))
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("accounts:book_list"), {"q": "prince"})
+        self.assertContains(response, "The Little Prince")
+        self.assertNotContains(response, "No books match")
+
+    def test_staff_can_create_update_and_delete_book(self):
+        self.client.force_login(self.assistant)
+        response = self.client.post(reverse("accounts:book_create"), self.book_data(), follow=True)
+        self.assertContains(response, "Book added to the catalog")
+        book = Book.objects.get(title="The Little Prince")
+        self.assertEqual(book.created_by, self.assistant)
+        response = self.client.post(reverse("accounts:book_update", args=[book.pk]), self.book_data(title="Updated title"), follow=True)
+        self.assertContains(response, "Book details updated")
+        book.refresh_from_db()
+        self.assertEqual(book.title, "Updated title")
+        response = self.client.post(reverse("accounts:book_delete", args=[book.pk]), follow=True)
+        self.assertContains(response, "Book removed from the catalog")
+        self.assertFalse(Book.objects.filter(pk=book.pk).exists())
+
+    def test_members_cannot_manage_catalog(self):
+        self.client.force_login(self.member)
+        response = self.client.post(reverse("accounts:book_create"), self.book_data())
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Book.objects.exists())
+
+    def test_invalid_isbn_and_zero_stock_are_rejected(self):
+        self.client.force_login(self.librarian)
+        response = self.client.post(reverse("accounts:book_create"), self.book_data(isbn="123", copies_total="0"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("isbn", response.context["form"].errors)
+        self.assertIn("copies_total", response.context["form"].errors)
+        self.assertFalse(Book.objects.exists())
+
+    def test_catalog_requires_login(self):
+        response = self.client.get(reverse("accounts:book_list"))
+        self.assertRedirects(response, f"{reverse('accounts:login')}?next={reverse('accounts:book_list')}")

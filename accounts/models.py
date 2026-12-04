@@ -5,6 +5,7 @@ from django.contrib.auth.models import AbstractUser, UserManager
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
+from django.core.validators import MinValueValidator
 
 
 def profile_photo_path(instance, filename):
@@ -87,3 +88,21 @@ class User(AbstractUser):
 
     def __str__(self):
         return f"{self.username} ({self.get_role_display()})"
+
+
+class Book(models.Model):
+    title = models.CharField(max_length=200)
+    author = models.CharField(max_length=160)
+    category = models.CharField(max_length=80)
+    isbn = models.CharField(max_length=17, unique=True, null=True, blank=True)
+    published_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    copies_total = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="books_created")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["title", "author"]
+
+    def __str__(self):
+        return f"{self.title} by {self.author}"

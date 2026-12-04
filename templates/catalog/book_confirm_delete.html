@@ -1,0 +1,9 @@
+{% extends "layout_app.html" %}
+{% block title %}Remove book · Library System{% endblock %}
+{% block content %}
+<header><h1>Remove book</h1></header>
+<section class="panel">
+  <p>Remove <strong>{{ book.title }}</strong> by {{ book.author }} from the catalog?</p>
+  <form method="post">{% csrf_token %}<div class="actions-row"><button class="btn" type="submit">Remove book</button><a class="btn btn-quiet" href="{% url 'accounts:book_list' %}">Cancel</a></div></form>
+</section>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "layout_app.html" %}
+{% block title %}Book catalog · Library System{% endblock %}
+{% block content %}
+<header><h1>Book catalog</h1><p class="muted">Search titles, authors, categories, or ISBNs.</p></header>
+<section class="panel">
+  <form method="get" class="search-row">
+    <label class="sr-only" for="catalog-search">Search catalog</label>
+    <input id="catalog-search" type="search" name="q" value="{{ query }}" placeholder="Title, author, category, ISBN">
+    <button class="btn" type="submit">Search</button>
+    {% if query %}<a class="btn btn-quiet" href="{% url 'accounts:book_list' %}">Clear</a>{% endif %}
+  </form>
+  {% if user.is_librarian or user.is_assistant %}<div class="actions-row"><a class="btn" href="{% url 'accounts:book_create' %}">Add a book</a></div>{% endif %}
+</section>
+<section aria-label="Catalog results">
+  {% for book in books %}
+    <article class="panel book-row">
+      <div><h2>{{ book.title }}</h2><p class="muted">{{ book.author }} · {{ book.category }}</p>
+        {% if book.isbn %}<p>ISBN {{ book.isbn }}</p>{% endif %}
+        {% if book.published_year %}<p>Published {{ book.published_year }}</p>{% endif %}
+        <p>{{ book.copies_total }} cop{{ book.copies_total|pluralize:"y,ies" }} in the collection</p>
+      </div>
+      {% if user.is_librarian or user.is_assistant %}
+        <div class="actions-row"><a href="{% url 'accounts:book_update' book.pk %}">Edit</a><a href="{% url 'accounts:book_delete' book.pk %}">Remove</a></div>
+      {% endif %}
+    </article>
+  {% empty %}
+    <section class="panel"><p>{% if query %}No books match “{{ query }}”.{% else %}The catalog is empty.{% endif %}</p></section>
+  {% endfor %}
+</section>
+{% endblock %}

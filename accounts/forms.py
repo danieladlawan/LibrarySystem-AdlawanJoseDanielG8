@@ -5,6 +5,8 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.timesince import timeuntil
 
+from .models import Book
+
 User = get_user_model()
 MAX_PHOTO_BYTES = 2 * 1024 * 1024
 
@@ -121,3 +123,34 @@ class ProfileForm(forms.ModelForm):
         if commit and old and old.name != new_name:
             old.storage.delete(old.name)  # remove the replaced file from disk
         return user
+
+
+class BookForm(forms.ModelForm):
+    class Meta:
+        model = Book
+        fields = ("title", "author", "category", "isbn", "published_year", "copies_total")
+        widgets = {
+            "published_year": forms.NumberInput(attrs={"min": 1000, "max": 2100}),
+            "copies_total": forms.NumberInput(attrs={"min": 1}),
+        }
+
+    def clean_isbn(self):
+        isbn = self.cleaned_data.get("isbn", "")
+        normalized = isbn.replace("-", "").replace(" ", "").upper()
+        if not normalized:
+            return None
+        if len(normalized) == 10 and (normalized[:9].isdigit() and (normalized[9].isdigit() or normalized[9] == "X")):
+            valid = sum((10 - index) * (10 if char == "X" else int(char)) for index, char in enumerate(normalized)) % 11 == 0
+        elif len(normalized) == 13 and normalized.isdigit():
+            valid = sum(int(char) * (1 if index % 2 == 0 else 3) for index, char in enumerate(normalized)) % 10 == 0
+        else:
+            valid = False
+        if not valid:
+            raise ValidationError("Enter a valid ISBN-10 or ISBN-13, or leave this field blank.")
+        return normalized
+
+    def clean_published_year(self):
+        year = self.cleaned_data.get("published_year")
+        if year is not None and not 1000 <= year <= 2100:
+            raise ValidationError("Enter a year from 1000 through 2100.")
+        return year
