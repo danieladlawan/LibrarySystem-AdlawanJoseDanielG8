@@ -20,6 +20,7 @@ def env(name, default=None, required=False):
 
 
 SECRET_KEY = env("SECRET_KEY", required=True)
+# Controlled only by DEBUG in .env. False uses templates/404.html and templates/500.html instead of tracebacks.
 DEBUG = env("DEBUG", "False").lower() == "true"
 ALLOWED_HOSTS = [h.strip() for h in env("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 
