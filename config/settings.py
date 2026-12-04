@@ -90,9 +90,13 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 # PostgreSQL only (local Postgres or Supabase). There is intentionally no SQLite fallback.
+# dj_database_url reads DATABASE_URL from the environment and ignores its default,
+# so the test-only direct host has to be written back before config() runs.
+os.environ["DATABASE_URL"] = database_url()
+if not os.environ["DATABASE_URL"].startswith(("postgres://", "postgresql://")):
+    raise ImproperlyConfigured("DATABASE_URL must be a PostgreSQL URL (postgres://...).")
 DATABASES = {
     "default": dj_database_url.config(
-        default=database_url(),
         # 0 so a finished request, and the test runner, release the PostgreSQL
         # session. A pooled Supabase connection left open kept test_postgres
         # locked and `manage.py test` could not drop it.
@@ -100,8 +104,7 @@ DATABASES = {
         conn_health_checks=True,
     )
 }
-if DATABASES["default"].get("ENGINE") != "django.db.backends.postgresql":
-    raise ImproperlyConfigured("DATABASE_URL must be a PostgreSQL URL (postgres://...).")
+DATABASES["default"]["ENGINE"] = "config.postgresql"
 
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["accounts.backends.EmailOrUsernameBackend"]
@@ -125,6 +128,7 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT.mkdir(exist_ok=True)
 # Serve CSS when DEBUG is false, including during a local demonstration.
 WHITENOISE_USE_FINDERS = True
 
