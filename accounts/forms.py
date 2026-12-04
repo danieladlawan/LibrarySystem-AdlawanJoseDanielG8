@@ -135,7 +135,7 @@ class BookForm(forms.ModelForm):
         }
 
     def clean_isbn(self):
-        isbn = self.cleaned_data.get("isbn", "")
+        isbn = self.cleaned_data.get("isbn") or ""
         normalized = isbn.replace("-", "").replace(" ", "").upper()
         if not normalized:
             return None

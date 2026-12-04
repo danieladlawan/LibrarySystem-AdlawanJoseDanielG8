@@ -3,6 +3,34 @@
 Web-based book catalog and borrowing management for the school library.
 Built with **Django (templates)** and **PostgreSQL / Supabase**.
 
+## Deployment
+
+**Live site:** https://librarysystem-adlawan-g8.onrender.com
+
+The public site is served over HTTPS by [Render](https://render.com) from the `main` branch. It uses the Supabase PostgreSQL database, Gunicorn, and WhiteNoise. `DEBUG` is false, so unknown addresses show the custom 404 page. The free instance may take a short time to wake up after it has been idle.
+
+### Test accounts
+| Username | Role | Password |
+|---|---|---|
+| `librarian` | Librarian (also Django admin) | `ChangeMe#2026` |
+| `assistant` | Library assistant | `ChangeMe#2026` |
+| `maria` | Member (student) | `ChangeMe#2026` |
+
+### Deployment steps
+1. Push `main` to GitHub. Render deploys that branch.
+2. Create a Render web service from `render.yaml` (Blueprint), or create a Python web service with:
+   - Build command: `pip install -r requirements.txt && python manage.py collectstatic --noinput`
+   - Pre-deploy command: `python manage.py migrate && python manage.py seed_staff`
+   - Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --timeout 120`
+3. Set these environment variables on Render. Do not commit them.
+   - `DEBUG` = `False`
+   - `SECRET_KEY` = a long random string
+   - `DATABASE_URL` = the Supabase session pooler URI (`postgres.<project-ref>` on port `5432`, with `sslmode=require`)
+   - `ALLOWED_HOSTS` = `.onrender.com,localhost,127.0.0.1`
+   - `CSRF_TRUSTED_ORIGINS` = `https://librarysystem-adlawan-g8.onrender.com`
+4. Deploy. Render runs `collectstatic`, applies migrations, and seeds the test accounts and sample book if they are missing.
+5. Open the live site, sign in with a test account, and open a missing address such as `/no-such-page/` to confirm the custom 404 page.
+
 ## Core feature: book borrowing and returns
 - Members search the catalog, submit requests, and view only their own pending requests, checkouts, and history.
 - A Librarian reviews requests, issues available copies, declines requests, and records returns.
