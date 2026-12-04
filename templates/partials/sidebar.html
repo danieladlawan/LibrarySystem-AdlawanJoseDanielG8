@@ -9,18 +9,18 @@
       <li><a href="{% url 'accounts:password_change' %}" {% if current == "password_change" %}aria-current="page"{% endif %}>Change password</a></li>
       <li class="group">{% if user.is_librarian %}Library work{% elif user.is_assistant %}Catalog work{% else %}Library{% endif %}</li>
       {% if user.is_librarian %}
+        <li><a href="{% url 'accounts:book_list' %}" {% if current == "book_list" %}aria-current="page"{% endif %}>Catalog</a></li>
         <li class="soon">Borrowing &amp; returns <small>Next</small></li>
         <li class="soon">Overdue list <small>Next</small></li>
         <li class="soon">Members <small>Next</small></li>
-        <li class="soon">Catalog <small>Next</small></li>
         <li class="soon">Activity log <small>Next</small></li>
       {% elif user.is_assistant %}
-        <li class="soon">Books <small>Next</small></li>
+        <li><a href="{% url 'accounts:book_list' %}" {% if current == "book_list" %}aria-current="page"{% endif %}>Books</a></li>
         <li class="soon">Authors <small>Next</small></li>
         <li class="soon">Categories <small>Next</small></li>
         <li class="soon">Copies <small>Next</small></li>
       {% else %}
-        <li class="soon">Search the catalog <small>Next</small></li>
+        <li><a href="{% url 'accounts:book_list' %}" {% if current == "book_list" %}aria-current="page"{% endif %}>Search catalog</a></li>
       {% endif %}
     </ul>
   </nav>

@@ -1,7 +1,14 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import User
+from .models import Book, User
+
+
+@admin.register(Book)
+class BookAdmin(admin.ModelAdmin):
+    list_display = ("title", "author", "category", "isbn", "copies_total", "created_by")
+    search_fields = ("title", "author", "category", "isbn")
+    list_filter = ("category",)
 
 
 @admin.register(User)

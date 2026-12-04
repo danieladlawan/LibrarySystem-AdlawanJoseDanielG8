@@ -2,13 +2,14 @@ from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, TemplateView, UpdateView
+from django.db.models import Q
 
 from .decorators import role_required
-from .forms import LoginForm, ProfileForm, RegistrationForm
-from .models import User
+from .forms import BookForm, LoginForm, ProfileForm, RegistrationForm
+from .models import Book, User
 
 # Interim copy of the member_type seed data (SDD BR-11, BR-14). Phase 2 reads it from the member_type table.
 LOAN_RULES = {
@@ -91,6 +92,50 @@ def assistant_dashboard(request):
 @role_required(User.Role.MEMBER)
 def member_dashboard(request):
     return render(request, "dashboards/member.html", {"rules": LOAN_RULES.get(request.user.member_type)})
+
+
+@login_required
+def book_list(request):
+    query = request.GET.get("q", "").strip()
+    books = Book.objects.all()
+    if query:
+        books = books.filter(
+            Q(title__icontains=query) | Q(author__icontains=query) | Q(category__icontains=query) | Q(isbn__icontains=query)
+        )
+    return render(request, "catalog/book_list.html", {"books": books, "query": query})
+
+
+@role_required(User.Role.LIBRARIAN, User.Role.ASSISTANT)
+def book_create(request):
+    form = BookForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        book = form.save(commit=False)
+        book.created_by = request.user
+        book.save()
+        messages.success(request, "Book added to the catalog.")
+        return redirect("accounts:book_list")
+    return render(request, "catalog/book_form.html", {"form": form, "heading": "Add a book"})
+
+
+@role_required(User.Role.LIBRARIAN, User.Role.ASSISTANT)
+def book_update(request, pk):
+    book = get_object_or_404(Book, pk=pk)
+    form = BookForm(request.POST or None, instance=book)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Book details updated.")
+        return redirect("accounts:book_list")
+    return render(request, "catalog/book_form.html", {"form": form, "heading": "Edit book", "book": book})
+
+
+@role_required(User.Role.LIBRARIAN, User.Role.ASSISTANT)
+def book_delete(request, pk):
+    book = get_object_or_404(Book, pk=pk)
+    if request.method == "POST":
+        book.delete()
+        messages.success(request, "Book removed from the catalog.")
+        return redirect("accounts:book_list")
+    return render(request, "catalog/book_confirm_delete.html", {"book": book})
 
 
 class ProfileView(LoginRequiredMixin, TemplateView):
