@@ -9,13 +9,13 @@
 </div>
 <section class="panel">
   <h2>Library tools</h2>
-  <p class="muted">Manage the book catalog and monitor library accounts.</p>
-  <div class="actions-row"><a class="btn" href="{% url 'accounts:book_create' %}">Add a book</a><a class="btn btn-quiet" href="{% url 'accounts:book_list' %}">Browse catalog</a></div>
+  <p class="muted">Manage the book catalog, member requests, checkouts, and returns.</p>
+  <div class="actions-row"><a class="btn" href="{% url 'accounts:book_create' %}">Add a book</a><a class="btn btn-quiet" href="{% url 'accounts:book_list' %}">Browse catalog</a><a class="btn btn-quiet" href="{% url 'accounts:loan_list' %}">Borrowing &amp; returns ({{ pending_loan_count }} pending)</a></div>
   <ul class="checklist">
     <li class="done">Staff login with lockout, and role-based access</li>
     <li class="done">Catalog management</li>
     <li>Member records and borrowing limits</li>
-    <li>Borrowing, returns and the overdue list <span class="muted">(next feature)</span></li>
+    <li class="done">Borrowing requests, checkouts, and returns</li>
     <li>Activity log</li>
   </ul>
   {% if user.is_superuser %}<div class="actions-row"><a class="btn btn-quiet" href="{% url 'admin:index' %}">Manage accounts and roles</a></div>{% endif %}

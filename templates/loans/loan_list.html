@@ -1,0 +1,29 @@
+{% extends "layout_app.html" %}
+{% block title %}{{ heading }} · Library System{% endblock %}
+{% block content %}
+<header><h1>{{ heading }}</h1><p class="muted">{% if user.is_librarian %}Review requests, issue available copies, and record returns.{% else %}Your requests and borrowing history.{% endif %}</p></header>
+{% for loan in loans %}
+  <article class="panel loan-row">
+    <div class="loan-details">
+      <h2>{{ loan.book.title }}</h2>
+      <p class="muted">{{ loan.book.author }} · Requested {{ loan.requested_at|date:"M j, Y" }}</p>
+      {% if user.is_librarian %}<p>Member: {{ loan.member.display_name }} ({{ loan.member.get_member_type_display }})</p>{% endif %}
+      <p>Status: <strong>{{ loan.get_status_display }}</strong></p>
+      {% if loan.due_date %}<p>Due: <strong>{{ loan.due_date|date:"M j, Y" }}</strong></p>{% endif %}
+      {% if loan.returned_at %}<p>Returned {{ loan.returned_at|date:"M j, Y g:i a" }}</p>{% endif %}
+    </div>
+    <div class="actions-row">
+      {% if user.is_librarian and loan.status == "requested" %}
+        <form method="post" action="{% url 'accounts:loan_issue' loan.pk %}">{% csrf_token %}<button class="btn" type="submit">Issue book</button></form>
+        <form method="post" action="{% url 'accounts:loan_decline' loan.pk %}">{% csrf_token %}<button class="btn btn-quiet" type="submit">Decline</button></form>
+      {% elif user.is_librarian and loan.status == "on_loan" %}
+        <form method="post" action="{% url 'accounts:loan_return' loan.pk %}">{% csrf_token %}<button class="btn" type="submit">Record return</button></form>
+      {% elif user.is_member and loan.status == "requested" %}
+        <form method="post" action="{% url 'accounts:loan_cancel' loan.pk %}">{% csrf_token %}<button class="btn btn-quiet" type="submit">Cancel request</button></form>
+      {% endif %}
+    </div>
+  </article>
+{% empty %}
+  <section class="panel"><p>{% if user.is_librarian %}There are no loan requests or records yet.{% else %}You have no loan requests yet.{% endif %}</p><a href="{% url 'accounts:book_list' %}">Browse the catalog</a></section>
+{% endfor %}
+{% endblock %}

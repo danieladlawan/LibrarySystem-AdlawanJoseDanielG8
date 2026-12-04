@@ -1,15 +1,21 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
+from django.db.models import Count, ExpressionWrapper, F, IntegerField, Q
+from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
+from django.utils import timezone
 from django.views.generic import CreateView, TemplateView, UpdateView
-from django.db.models import Q
 
 from .decorators import role_required
-from .forms import BookForm, LoginForm, ProfileForm, RegistrationForm
-from .models import Book, User
+from .forms import BookForm, LoanRequestForm, LoginForm, ProfileForm, RegistrationForm
+from .models import Book, Loan, User
 
 # Interim copy of the member_type seed data (SDD BR-11, BR-14). Phase 2 reads it from the member_type table.
 LOAN_RULES = {
@@ -80,6 +86,7 @@ def librarian_dashboard(request):
         "staff_count": User.objects.exclude(role=User.Role.MEMBER).filter(is_active=True).count(),
         "member_count": User.objects.filter(role=User.Role.MEMBER).count(),
         "disabled_count": User.objects.filter(is_active=False).count(),
+        "pending_loan_count": Loan.objects.filter(status=Loan.Status.REQUESTED).count(),
     }
     return render(request, "dashboards/librarian.html", context)
 
@@ -91,13 +98,24 @@ def assistant_dashboard(request):
 
 @role_required(User.Role.MEMBER)
 def member_dashboard(request):
-    return render(request, "dashboards/member.html", {"rules": LOAN_RULES.get(request.user.member_type)})
+    context = {
+        "rules": LOAN_RULES.get(request.user.member_type),
+        "active_loan_count": Loan.objects.filter(member=request.user, status=Loan.Status.ON_LOAN).count(),
+        "pending_loan_count": Loan.objects.filter(member=request.user, status=Loan.Status.REQUESTED).count(),
+    }
+    return render(request, "dashboards/member.html", context)
 
 
 @login_required
 def book_list(request):
     query = request.GET.get("q", "").strip()
-    books = Book.objects.all()
+    books = Book.objects.annotate(
+        on_loan_count=Count("loans", filter=Q(loans__status=Loan.Status.ON_LOAN))
+    ).annotate(
+        available_copies=ExpressionWrapper(
+            F("copies_total") - F("on_loan_count"), output_field=IntegerField()
+        )
+    )
     if query:
         books = books.filter(
             Q(title__icontains=query) | Q(author__icontains=query) | Q(category__icontains=query) | Q(isbn__icontains=query)
@@ -132,10 +150,131 @@ def book_update(request, pk):
 def book_delete(request, pk):
     book = get_object_or_404(Book, pk=pk)
     if request.method == "POST":
+        if book.loans.exists():
+            messages.error(request, "This book has loan history and cannot be removed. Set its copy count instead.")
+            return redirect("accounts:book_list")
         book.delete()
         messages.success(request, "Book removed from the catalog.")
         return redirect("accounts:book_list")
     return render(request, "catalog/book_confirm_delete.html", {"book": book})
+
+
+@role_required(User.Role.MEMBER)
+def loan_request(request, book_pk):
+    book = get_object_or_404(Book, pk=book_pk)
+    form = LoanRequestForm(request.POST or None)
+    rules = LOAN_RULES.get(request.user.member_type)
+    if request.method == "POST" and form.is_valid():
+        if not rules:
+            messages.error(request, "Choose your member type in your profile before requesting a book.")
+            return redirect("accounts:book_list")
+        try:
+            with transaction.atomic():
+                member = User.objects.select_for_update().get(pk=request.user.pk)
+                locked_book = Book.objects.select_for_update().get(pk=book.pk)
+                current_count = Loan.objects.filter(
+                    member=member,
+                    status__in=[Loan.Status.REQUESTED, Loan.Status.ON_LOAN],
+                ).count()
+                checked_out = Loan.objects.filter(book=locked_book, status=Loan.Status.ON_LOAN).count()
+                if locked_book.copies_total - checked_out <= 0:
+                    messages.error(request, "No copies are currently available to request.")
+                elif current_count >= rules["max_loans"]:
+                    messages.error(request, f"Your member limit is {rules['max_loans']} books at a time.")
+                elif Loan.objects.filter(
+                    member=member,
+                    book=locked_book,
+                    status__in=[Loan.Status.REQUESTED, Loan.Status.ON_LOAN],
+                ).exists():
+                    messages.error(request, "You already have an active request or loan for this book.")
+                else:
+                    Loan.objects.create(member=member, book=locked_book)
+                    messages.success(request, "Book request submitted. A librarian must approve it before checkout.")
+        except IntegrityError:
+            messages.error(request, "You already have an active request or loan for this book.")
+        return redirect("accounts:loan_list")
+    available_copies = book.copies_total - Loan.objects.filter(book=book, status=Loan.Status.ON_LOAN).count()
+    return render(
+        request,
+        "loans/loan_request.html",
+        {"book": book, "form": form, "rules": rules, "available_copies": available_copies},
+    )
+
+
+@login_required
+def loan_list(request):
+    if request.user.is_librarian:
+        loans = Loan.objects.select_related("book", "member", "issued_by", "returned_by")
+        heading = "Borrowing and returns"
+    elif request.user.is_member:
+        loans = Loan.objects.filter(member=request.user).select_related("book", "issued_by", "returned_by")
+        heading = "My loans"
+    else:
+        raise PermissionDenied
+    return render(request, "loans/loan_list.html", {"loans": loans, "heading": heading})
+
+
+@role_required(User.Role.MEMBER)
+def loan_cancel(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    loan = get_object_or_404(Loan, pk=pk, member=request.user, status=Loan.Status.REQUESTED)
+    loan.delete()
+    messages.success(request, "Pending request canceled.")
+    return redirect("accounts:loan_list")
+
+
+@role_required(User.Role.LIBRARIAN)
+def loan_issue(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    with transaction.atomic():
+        loan = get_object_or_404(Loan.objects.select_for_update(), pk=pk, status=Loan.Status.REQUESTED)
+        member = User.objects.select_for_update().get(pk=loan.member_id)
+        book = Book.objects.select_for_update().get(pk=loan.book_id)
+        rules = LOAN_RULES.get(member.member_type)
+        active_count = Loan.objects.filter(member=member, status=Loan.Status.ON_LOAN).count()
+        available_copies = book.copies_total - Loan.objects.filter(book=book, status=Loan.Status.ON_LOAN).count()
+        if not rules:
+            messages.error(request, "This member needs a valid member type before checkout.")
+        elif active_count >= rules["max_loans"]:
+            messages.error(request, f"The member has reached the {rules['max_loans']}-book limit.")
+        elif available_copies <= 0:
+            messages.error(request, "No copies are currently available to issue.")
+        else:
+            loan.status = Loan.Status.ON_LOAN
+            loan.issued_at = timezone.now()
+            loan.due_date = timezone.localdate() + timedelta(days=rules["days"])
+            loan.issued_by = request.user
+            loan.save(update_fields=["status", "issued_at", "due_date", "issued_by"])
+            messages.success(request, f"Checked out to {member.display_name}; due {loan.due_date:%b %d, %Y}.")
+    return redirect("accounts:loan_list")
+
+
+@role_required(User.Role.LIBRARIAN)
+def loan_decline(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    with transaction.atomic():
+        loan = get_object_or_404(Loan.objects.select_for_update(), pk=pk, status=Loan.Status.REQUESTED)
+        loan.status = Loan.Status.DECLINED
+        loan.save(update_fields=["status"])
+    messages.success(request, "Book request declined.")
+    return redirect("accounts:loan_list")
+
+
+@role_required(User.Role.LIBRARIAN)
+def loan_return(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    with transaction.atomic():
+        loan = get_object_or_404(Loan.objects.select_for_update(), pk=pk, status=Loan.Status.ON_LOAN)
+        loan.status = Loan.Status.RETURNED
+        loan.returned_at = timezone.now()
+        loan.returned_by = request.user
+        loan.save(update_fields=["status", "returned_at", "returned_by"])
+    messages.success(request, f"{loan.book.title} marked as returned.")
+    return redirect("accounts:loan_list")
 
 
 class ProfileView(LoginRequiredMixin, TemplateView):

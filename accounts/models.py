@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.db import models
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from django.core.validators import MinValueValidator
@@ -106,3 +107,38 @@ class Book(models.Model):
 
     def __str__(self):
         return f"{self.title} by {self.author}"
+
+
+class Loan(models.Model):
+    class Status(models.TextChoices):
+        REQUESTED = "requested", "Requested"
+        ON_LOAN = "on_loan", "On loan"
+        RETURNED = "returned", "Returned"
+        DECLINED = "declined", "Declined"
+
+    member = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="loans")
+    book = models.ForeignKey(Book, on_delete=models.PROTECT, related_name="loans")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.REQUESTED)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    issued_at = models.DateTimeField(null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    returned_at = models.DateTimeField(null=True, blank=True)
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="loans_issued"
+    )
+    returned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="loans_returned"
+    )
+
+    class Meta:
+        ordering = ["-requested_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["member", "book"],
+                condition=Q(status__in=["requested", "on_loan"]),
+                name="one_active_loan_per_member_book",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.book.title} for {self.member.username} ({self.get_status_display()})"

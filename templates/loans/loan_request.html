@@ -1,0 +1,16 @@
+{% extends "layout_app.html" %}
+{% block title %}Request a book · Library System{% endblock %}
+{% block content %}
+<header><h1>Request a book</h1><p class="muted">A librarian must approve your request before the book is checked out.</p></header>
+<section class="panel">
+  <h2>{{ book.title }}</h2>
+  <p>{{ book.author }} · {{ book.category }}</p>
+  <p>{{ available_copies }} cop{{ available_copies|pluralize:"y,ies" }} currently available.</p>
+  {% if rules %}<p>Your {{ rules.label|lower }} limit is {{ rules.max_loans }} active or pending books. An issued copy is due in {{ rules.days }} days.</p>
+  {% else %}<p class="error-text">Choose a member type in your profile before requesting a book.</p>{% endif %}
+  <form method="post">{% csrf_token %}
+    {% include "partials/field.html" with field=form.accepts_rules %}
+    <div class="actions-row"><button class="btn" type="submit" {% if not rules or available_copies < 1 %}disabled{% endif %}>Submit request</button><a class="btn btn-quiet" href="{% url 'accounts:book_list' %}">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}

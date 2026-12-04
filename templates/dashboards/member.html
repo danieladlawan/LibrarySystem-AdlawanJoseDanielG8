@@ -10,6 +10,7 @@
     <p>Choose your member type in your profile to see your loan limit and loan period.</p>
     <a class="btn btn-quiet" href="{% url 'accounts:profile_edit' %}">Update my profile</a>
   {% endif %}
-  <p class="muted">Books are borrowed and returned through the librarian. Catalog search is coming in the next phase.</p>
+  <p>You have <strong>{{ active_loan_count }}</strong> book{{ active_loan_count|pluralize }} checked out and <strong>{{ pending_loan_count }}</strong> pending request{{ pending_loan_count|pluralize }}.</p>
+  <div class="actions-row"><a class="btn" href="{% url 'accounts:book_list' %}">Search catalog</a><a class="btn btn-quiet" href="{% url 'accounts:loan_list' %}">View my loans</a></div>
 </section>
 {% endblock %}

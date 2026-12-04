@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.timesince import timeuntil
 
-from .models import Book
+from .models import Book, Loan
 
 User = get_user_model()
 MAX_PHOTO_BYTES = 2 * 1024 * 1024
@@ -154,3 +154,17 @@ class BookForm(forms.ModelForm):
         if year is not None and not 1000 <= year <= 2100:
             raise ValidationError("Enter a year from 1000 through 2100.")
         return year
+
+    def clean_copies_total(self):
+        copies_total = self.cleaned_data["copies_total"]
+        if self.instance.pk and copies_total < Loan.objects.filter(
+            book=self.instance, status=Loan.Status.ON_LOAN
+        ).count():
+            raise ValidationError("Total copies cannot be lower than the number currently on loan.")
+        return copies_total
+
+
+class LoanRequestForm(forms.Form):
+    accepts_rules = forms.BooleanField(
+        label="I understand my member loan limit and must return issued books by their due date."
+    )
