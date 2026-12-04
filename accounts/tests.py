@@ -356,7 +356,7 @@ class LoanTests(TestCase):
         self.assertNotContains(response, "other_member")
 
         self.client.force_login(self.librarian)
-        self.assertContains(self.client.get(reverse("accounts:loan_list")), "loan_member")
+        self.assertContains(self.client.get(reverse("accounts:loan_list")), "Loan_Member Test")
         self.client.post(reverse("accounts:loan_issue", args=[loan.pk]), follow=True)
         loan.refresh_from_db()
         self.assertEqual(loan.status, Loan.Status.ON_LOAN)

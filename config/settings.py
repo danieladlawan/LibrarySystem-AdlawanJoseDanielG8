@@ -67,7 +67,10 @@ WSGI_APPLICATION = "config.wsgi.application"
 DATABASES = {
     "default": dj_database_url.config(
         default=env("DATABASE_URL", required=True),
-        conn_max_age=600,
+        # 0 so a finished request, and the test runner, release the PostgreSQL
+        # session. A pooled Supabase connection left open kept test_postgres
+        # locked and `manage.py test` could not drop it.
+        conn_max_age=0,
         conn_health_checks=True,
     )
 }
