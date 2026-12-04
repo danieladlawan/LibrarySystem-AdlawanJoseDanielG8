@@ -216,12 +216,12 @@ def loan_list(request):
 
 @role_required(User.Role.MEMBER)
 def loan_cancel(request, pk):
-    if request.method != "POST":
-        return HttpResponseNotAllowed(["POST"])
     loan = get_object_or_404(Loan, pk=pk, member=request.user, status=Loan.Status.REQUESTED)
-    loan.delete()
-    messages.success(request, "Pending request canceled.")
-    return redirect("accounts:loan_list")
+    if request.method == "POST":
+        loan.delete()
+        messages.success(request, "Pending request canceled.")
+        return redirect("accounts:loan_list")
+    return render(request, "loans/loan_confirm_cancel.html", {"loan": loan})
 
 
 @role_required(User.Role.LIBRARIAN)

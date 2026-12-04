@@ -19,7 +19,7 @@
       {% elif user.is_librarian and loan.status == "on_loan" %}
         <form method="post" action="{% url 'accounts:loan_return' loan.pk %}">{% csrf_token %}<button class="btn" type="submit">Record return</button></form>
       {% elif user.is_member and loan.status == "requested" %}
-        <form method="post" action="{% url 'accounts:loan_cancel' loan.pk %}">{% csrf_token %}<button class="btn btn-quiet" type="submit">Cancel request</button></form>
+        <a class="btn btn-quiet" href="{% url 'accounts:loan_cancel' loan.pk %}">Cancel request</a>
       {% endif %}
     </div>
   </article>
