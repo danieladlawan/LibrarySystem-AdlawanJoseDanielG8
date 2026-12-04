@@ -23,8 +23,11 @@ The SDD says borrowers do not log in. This assignment requires registration and 
 
 ## Setup
 
+Requires Python 3.10 or newer (Django 5.2).
+
 ```bash
-git clone <your-repo-url> && cd <repo-folder>
+git clone https://github.com/danieladlawan/LibrarySystem-AdlawanJoseDanielG8.git
+cd LibrarySystem-AdlawanJoseDanielG8
 python -m venv venv
 venv\Scripts\activate          # Windows   (macOS/Linux: source venv/bin/activate)
 pip install -r requirements.txt
@@ -40,7 +43,7 @@ Open http://127.0.0.1:8000/
 ### Database
 `DATABASE_URL` in `.env` must be PostgreSQL (the app refuses to start otherwise; there is no SQLite fallback).
 - **Local PostgreSQL:** create a database (`CREATE DATABASE library_db;`) and use `postgres://user:password@localhost:5432/library_db`.
-- **Supabase:** Project Settings → Database → Connection string → URI. Keep `?sslmode=require`.
+- **Supabase:** Project Settings → Database → Connection string → URI. Use the session pooler on port `5432` and keep `?sslmode=require`. Do not use the transaction pooler on port `6543`; Django migrations need a session connection. Never commit `.env`.
 
 ### Demo accounts (after `seed_staff`)
 | Username | Role | Password |
