@@ -162,7 +162,7 @@ def book_delete(request, pk):
 @role_required(User.Role.MEMBER)
 def loan_request(request, book_pk):
     book = get_object_or_404(Book, pk=book_pk)
-    form = LoanRequestForm(request.POST or None)
+    form = LoanRequestForm(request.POST if request.method == "POST" else None)
     rules = LOAN_RULES.get(request.user.member_type)
     if request.method == "POST" and form.is_valid():
         if not rules:
@@ -216,12 +216,12 @@ def loan_list(request):
 
 @role_required(User.Role.MEMBER)
 def loan_cancel(request, pk):
-    if request.method != "POST":
-        return HttpResponseNotAllowed(["POST"])
     loan = get_object_or_404(Loan, pk=pk, member=request.user, status=Loan.Status.REQUESTED)
-    loan.delete()
-    messages.success(request, "Pending request canceled.")
-    return redirect("accounts:loan_list")
+    if request.method == "POST":
+        loan.delete()
+        messages.success(request, "Pending request canceled.")
+        return redirect("accounts:loan_list")
+    return render(request, "loans/loan_confirm_cancel.html", {"loan": loan})
 
 
 @role_required(User.Role.LIBRARIAN)

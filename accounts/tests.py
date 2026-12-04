@@ -356,7 +356,7 @@ class LoanTests(TestCase):
         self.assertNotContains(response, "other_member")
 
         self.client.force_login(self.librarian)
-        self.assertContains(self.client.get(reverse("accounts:loan_list")), "loan_member")
+        self.assertContains(self.client.get(reverse("accounts:loan_list")), "Loan_Member Test")
         self.client.post(reverse("accounts:loan_issue", args=[loan.pk]), follow=True)
         loan.refresh_from_db()
         self.assertEqual(loan.status, Loan.Status.ON_LOAN)
@@ -372,6 +372,9 @@ class LoanTests(TestCase):
     def test_member_can_cancel_own_pending_request_only(self):
         self.request_book()
         loan = Loan.objects.get(member=self.member, book=self.book)
+        preview = self.client.get(reverse("accounts:loan_cancel", args=[loan.pk]))
+        self.assertContains(preview, "Cancel your request")
+        self.assertTrue(Loan.objects.filter(pk=loan.pk).exists())
         self.client.post(reverse("accounts:loan_cancel", args=[loan.pk]), follow=True)
         self.assertFalse(Loan.objects.filter(pk=loan.pk).exists())
 
@@ -429,3 +432,39 @@ class LoanTests(TestCase):
         response = self.client.post(reverse("accounts:book_delete", args=[self.book.pk]), follow=True)
         self.assertContains(response, "has loan history and cannot be removed")
         self.assertTrue(Book.objects.filter(pk=self.book.pk).exists())
+
+    def test_loan_pages_require_login(self):
+        book_url = reverse("accounts:loan_request", args=[self.book.pk])
+        list_url = reverse("accounts:loan_list")
+        self.assertRedirects(self.client.get(book_url), f"{reverse('accounts:login')}?next={book_url}")
+        self.assertRedirects(self.client.get(list_url), f"{reverse('accounts:login')}?next={list_url}")
+
+    def test_unknown_book_and_loan_ids_return_404(self):
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(reverse("accounts:loan_request", args=[999999])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("accounts:loan_cancel", args=[999999])).status_code, 404)
+        self.client.force_login(self.librarian)
+        self.assertEqual(self.client.post(reverse("accounts:loan_issue", args=[999999])).status_code, 404)
+
+    def test_member_cannot_open_another_members_request(self):
+        other_loan = Loan.objects.create(member=self.other_member, book=self.book)
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("accounts:loan_cancel", args=[other_loan.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Loan.objects.filter(pk=other_loan.pk).exists())
+        response = self.client.get(reverse("accounts:loan_list"))
+        self.assertNotContains(response, "other_member")
+
+
+class ErrorPageTests(TestCase):
+    def test_unknown_url_uses_the_custom_404_page(self):
+        response = self.client.get("/no-such-page/")
+        self.assertContains(response, "Page not found", status_code=404)
+        self.assertNotContains(response, "Traceback", status_code=404)
+
+    def test_server_error_page_has_no_traceback(self):
+        from django.template.loader import render_to_string
+
+        html = render_to_string("500.html")
+        self.assertIn("Something went wrong", html)
+        self.assertNotIn("Traceback", html)

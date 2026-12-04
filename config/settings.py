@@ -1,6 +1,8 @@
 """Django settings for the Library System project."""
 import os
+import sys
 from pathlib import Path
+from urllib.parse import quote, urlparse, urlunparse
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
@@ -19,7 +21,31 @@ def env(name, default=None, required=False):
     return value
 
 
+def database_url():
+    """Return DATABASE_URL, using Supabase's direct host while tests run.
+
+    The session pooler can create ``test_<dbname>`` but keeps a session open,
+    so Django cannot drop it and ``manage.py test`` exits with an error after
+    the tests themselves have passed.
+    """
+    url = env("DATABASE_URL", required=True)
+    if "test" not in sys.argv:
+        return url
+    parts = urlparse(url)
+    user = parts.username or ""
+    host = parts.hostname or ""
+    if user.startswith("postgres.") and host.endswith("pooler.supabase.com"):
+        project_ref = user.split(".", 1)[1]
+        query = parts.query or "sslmode=require"
+        if "sslmode" not in query:
+            query = f"{query}&sslmode=require" if query else "sslmode=require"
+        netloc = f"postgres:{quote(parts.password or '', safe='')}@db.{project_ref}.supabase.co:5432"
+        return urlunparse((parts.scheme, netloc, parts.path or "/postgres", "", query, ""))
+    return url
+
+
 SECRET_KEY = env("SECRET_KEY", required=True)
+# Controlled only by DEBUG in .env. False uses templates/404.html and templates/500.html instead of tracebacks.
 DEBUG = env("DEBUG", "False").lower() == "true"
 ALLOWED_HOSTS = [h.strip() for h in env("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 
@@ -35,6 +61,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -63,15 +90,21 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 # PostgreSQL only (local Postgres or Supabase). There is intentionally no SQLite fallback.
+# dj_database_url reads DATABASE_URL from the environment and ignores its default,
+# so the test-only direct host has to be written back before config() runs.
+os.environ["DATABASE_URL"] = database_url()
+if not os.environ["DATABASE_URL"].startswith(("postgres://", "postgresql://")):
+    raise ImproperlyConfigured("DATABASE_URL must be a PostgreSQL URL (postgres://...).")
 DATABASES = {
     "default": dj_database_url.config(
-        default=env("DATABASE_URL", required=True),
-        conn_max_age=600,
+        # 0 so a finished request, and the test runner, release the PostgreSQL
+        # session. A pooled Supabase connection left open kept test_postgres
+        # locked and `manage.py test` could not drop it.
+        conn_max_age=0,
         conn_health_checks=True,
     )
 }
-if DATABASES["default"].get("ENGINE") != "django.db.backends.postgresql":
-    raise ImproperlyConfigured("DATABASE_URL must be a PostgreSQL URL (postgres://...).")
+DATABASES["default"]["ENGINE"] = "config.postgresql"
 
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["accounts.backends.EmailOrUsernameBackend"]
@@ -95,6 +128,9 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT.mkdir(exist_ok=True)
+# Serve CSS when DEBUG is false, including during a local demonstration.
+WHITENOISE_USE_FINDERS = True
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"

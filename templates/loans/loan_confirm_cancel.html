@@ -1,0 +1,15 @@
+{% extends "layout_app.html" %}
+{% block title %}Cancel request · Library System{% endblock %}
+{% block content %}
+<header><h1>Cancel request</h1></header>
+<section class="panel">
+  <p>Cancel your request for <strong>{{ loan.book.title }}</strong> by {{ loan.book.author }}?</p>
+  <p class="muted">This only removes a request that has not been checked out yet.</p>
+  <form method="post">{% csrf_token %}
+    <div class="actions-row">
+      <button class="btn" type="submit">Cancel request</button>
+      <a class="btn btn-quiet" href="{% url 'accounts:loan_list' %}">Keep request</a>
+    </div>
+  </form>
+</section>
+{% endblock %}
