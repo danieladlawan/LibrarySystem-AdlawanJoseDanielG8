@@ -372,6 +372,9 @@ class LoanTests(TestCase):
     def test_member_can_cancel_own_pending_request_only(self):
         self.request_book()
         loan = Loan.objects.get(member=self.member, book=self.book)
+        preview = self.client.get(reverse("accounts:loan_cancel", args=[loan.pk]))
+        self.assertContains(preview, "Cancel your request")
+        self.assertTrue(Loan.objects.filter(pk=loan.pk).exists())
         self.client.post(reverse("accounts:loan_cancel", args=[loan.pk]), follow=True)
         self.assertFalse(Loan.objects.filter(pk=loan.pk).exists())
 
