@@ -1,6 +1,8 @@
 """Django settings for the Library System project."""
 import os
+import sys
 from pathlib import Path
+from urllib.parse import quote, urlparse, urlunparse
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
@@ -17,6 +19,29 @@ def env(name, default=None, required=False):
             f"Missing {name}. Copy .env.example to .env and set it."
         )
     return value
+
+
+def database_url():
+    """Return DATABASE_URL, using Supabase's direct host while tests run.
+
+    The session pooler can create ``test_<dbname>`` but keeps a session open,
+    so Django cannot drop it and ``manage.py test`` exits with an error after
+    the tests themselves have passed.
+    """
+    url = env("DATABASE_URL", required=True)
+    if "test" not in sys.argv:
+        return url
+    parts = urlparse(url)
+    user = parts.username or ""
+    host = parts.hostname or ""
+    if user.startswith("postgres.") and host.endswith("pooler.supabase.com"):
+        project_ref = user.split(".", 1)[1]
+        query = parts.query or "sslmode=require"
+        if "sslmode" not in query:
+            query = f"{query}&sslmode=require" if query else "sslmode=require"
+        netloc = f"postgres:{quote(parts.password or '', safe='')}@db.{project_ref}.supabase.co:5432"
+        return urlunparse((parts.scheme, netloc, parts.path or "/postgres", "", query, ""))
+    return url
 
 
 SECRET_KEY = env("SECRET_KEY", required=True)
@@ -66,7 +91,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 # PostgreSQL only (local Postgres or Supabase). There is intentionally no SQLite fallback.
 DATABASES = {
     "default": dj_database_url.config(
-        default=env("DATABASE_URL", required=True),
+        default=database_url(),
         # 0 so a finished request, and the test runner, release the PostgreSQL
         # session. A pooled Supabase connection left open kept test_postgres
         # locked and `manage.py test` could not drop it.
